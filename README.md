@@ -6,8 +6,8 @@ Everything runs in the browser. There is no account, no server and no install, a
 
 ## Two ways to use it
 
-- **Online:** open the web link in Chrome or Edge. Once the page has been opened, it keeps working if the connection drops.
-- **Offline copy:** on the online page, go to **Setup & backup → Download this app for offline use**. Save `lap-timer.html` on the laptop and double-click it to open. It needs no internet at all.
+- **Online:** open the web link in Chrome or Edge on a laptop, or on a phone or tablet. (On an iPhone or iPad, add it to the Home Screen first and open it from there.) Once the page has been opened, it keeps working if the connection drops.
+- **Offline copy (laptops):** on the online page, go to **Setup & backup → Download this app for offline use**. Save `lap-timer.html` on the laptop and double-click it to open. It needs no internet at all.
 
 Pick one and use it for the whole race. The online page and a downloaded copy keep separate data. A backup file can move a race between them.
 

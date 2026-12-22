@@ -4,6 +4,9 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Lap Timer</title>
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Lap Timer">
 <style>
   :root { --bg:#f6f7f9; --card:#fff; --ink:#1d232b; --mute:#667085; --line:#d9dee5; --accent:#1f6feb;
           --ok:#1a7f37; --warn:#b35900; --bad:#c62828; --okbg:#e8f5ec; --warnbg:#fff4e5; --badbg:#fdecec; }
@@ -32,9 +35,11 @@
   td.num, th.num { text-align:right; font-variant-numeric:tabular-nums; }
   .muted { color:var(--mute); } .small { font-size:13px; }
   .row { display:flex; gap:10px; align-items:center; flex-wrap:wrap; }
-  .grid2 { display:grid; grid-template-columns: minmax(320px, 1fr) minmax(320px, 1.2fr); gap:14px; }
-  @media (max-width: 820px) { .grid2 { grid-template-columns: 1fr; } }
-  #bibInput { font:600 44px/1.1 ui-monospace,Consolas,monospace; width:100%; padding:10px 14px; border:3px solid var(--accent); border-radius:10px; text-align:center; }
+  .grid2 { display:grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.2fr); gap:14px; }
+  @media (max-width: 820px) { .grid2 { grid-template-columns: minmax(0, 1fr); } }
+  .bibrow { display:flex; gap:8px; align-items:stretch; }
+  .bibrow button { font-size:18px; font-weight:600; padding:0 20px; }
+  #bibInput { font:600 44px/1.1 ui-monospace,Consolas,monospace; flex:1; min-width:0; width:100%; padding:10px 14px; border:3px solid var(--accent); border-radius:10px; text-align:center; }
   #bibInput.shake { animation: shake .25s; border-color:var(--bad); }
   @keyframes shake { 25%{transform:translateX(-6px)} 75%{transform:translateX(6px)} }
   #entryMsg { min-height:22px; margin-top:6px; font-weight:600; }
@@ -55,7 +60,28 @@
   .report table { font-size:13px; }
   .awards td { padding:3px 8px; }
   .scroll { max-height:60vh; overflow:auto; }
+  #pBody td { padding:4px 3px; } #pBody input:not([type=checkbox]), #pBody select { padding:4px 5px; font-size:14px; }
+  #pBody input.bad { border-color:var(--bad); }
   .print-only { display:none; }
+  input[type=file] { max-width:100%; }
+  @media screen {
+    .report .wide { overflow-x:auto; }
+    @media (max-width: 820px) { input, select, textarea, #pBody input:not([type=checkbox]), #pBody select { font-size:16px; } #advJson, #csvPaste { font-size:16px; } }
+    @media (max-width: 600px) {
+      main { padding:10px; } .card { padding:12px; } nav { padding:0 6px; } nav button { padding:9px 10px; }
+      select { max-width:100%; } #startBody td { padding:5px 4px; } #startBody input { width:80px; }
+      #tab-runners th:nth-child(3), #tab-runners td:nth-child(3), #tab-runners th:nth-child(5), #tab-runners td:nth-child(5), #tab-runners th:nth-child(6), #tab-runners td:nth-child(6) { display:none; }
+      #tab-runners th, #tab-runners td { padding:5px 3px; font-size:13px; } #tab-runners td button { padding:7px 5px; } #tab-runners .tag { padding:1px 4px; }
+      .recent thead { display:none; }
+      .recent tr { display:grid; grid-template-columns:74px minmax(0,1fr) auto; column-gap:8px; align-items:center; padding:7px 0; border-bottom:1px solid var(--line); }
+      .recent td { border:0; padding:1px 0; }
+      .recent td:nth-child(1) { grid-area:2/1; font-size:13px; color:var(--mute); } .recent td:nth-child(2) { grid-area:1/1; }
+      .recent td:nth-child(3) { grid-area:1/2; overflow-wrap:anywhere; } .recent td:nth-child(4) { grid-area:1/3; }
+      .recent td:nth-child(4):not(:empty)::before { content:'lap '; color:var(--mute); font-size:13px; }
+      .recent td:nth-child(5) { grid-area:2/2; } .recent td:nth-child(6) { grid-area:2/3; }
+      .recent td.none { grid-area:1/1/2/4; }
+    }
+  }
   .help li { margin-bottom:6px; } .help ol, .help ul { padding-left:22px; }
   @media print {
     header, nav, .no-print, .banner { display:none !important; }
@@ -92,20 +118,21 @@
       <div>
         <div class="card">
           <h2>Type a bib number and press Enter</h2>
-          <input id="bibInput" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="bib">
+          <div class="bibrow"><input id="bibInput" autocomplete="off" autocapitalize="off" spellcheck="false" enterkeyhint="done" placeholder="bib"><button class="primary" id="bibGo">Enter</button></div>
           <div id="entryMsg"></div>
           <div class="row startbtns" id="startBtns" style="margin-top:8px"></div>
-          <p class="muted small">To record a start, press its button or type <b>START</b> (or <b>START EARLY</b>) and press Enter. For one runner who starts on their own (early starters), type <b>START</b> and their bib, e.g. <b>START 123</b>.</p>
+          <p class="muted small">Runners finishing together: type their bibs with spaces, e.g. <b>101 102</b>. They get the same time.<span id="ownStartBox"><br>A runner starting on their own (early starters): type their bib and press <button class="small" id="ownStartBtn">Start this runner</button></span></p>
         </div>
         <div class="card">
           <details id="manualBox">
             <summary>Add a missed crossing (with the time it happened)</summary>
             <div class="row" style="margin-top:10px">
-              <label>Bib <input id="manBib" size="6"></label>
+              <label>Bib <input id="manBib" size="6" autocomplete="off"></label>
+              <select id="manKind" aria-label="What happened"><option value="">finished a lap</option><option value="START ">started on their own</option></select>
               <label>Time <input id="manTime" placeholder="14:05:30" size="9"></label>
               <button id="manAdd">Add</button>
             </div>
-            <p class="muted small">Use the time of day the runner crossed (24-hour clock, e.g. 14:05:30 for 2:05:30 PM). It will be marked as manual. For an early starter who left on their own, put <b>START 123</b> in the Bib box and their start time here.</p>
+            <p class="muted small">Use the time of day it happened, on the 24-hour clock (14:05:30 for 2:05:30 PM). It will be marked as manual.</p>
           </details>
         </div>
       </div>
@@ -115,7 +142,7 @@
           <button id="voidLast" class="danger">Void last entry</button></div>
         <table class="recent"><thead><tr><th>Time</th><th>Bib</th><th>Runner</th><th>Lap</th><th></th><th></th></tr></thead>
           <tbody id="recentBody"></tbody></table>
-        <p class="muted small">Typo? Click <b>Edit</b> to fix the bib. Not a real crossing? Click <b>Void</b>. Voided entries are kept but not counted. Entries marked <span class="tag t-warn">not counted</span> came too soon after the runner's last lap.</p>
+        <p class="muted small">Typo? Click <b>Edit</b> to fix the bib. Not a real crossing? Click <b>Void</b>. Wrong time? Void it, then add a missed crossing with the right time. Entries marked <span class="tag t-warn">not counted</span> came too soon after the runner's last lap.</p>
       </div>
     </div>
   </section>
@@ -124,9 +151,11 @@
   <section id="tab-runners">
     <div class="card">
       <div class="row"><h2 style="margin:0">Where is my runner?</h2>
-        <input id="runnerSearch" placeholder="Search bib or name" style="min-width:240px"></div>
+        <input id="runnerSearch" placeholder="Search bib or name" style="min-width:200px">
+        <label><input type="checkbox" id="onlyOut"> Only runners still out (<span id="outCount">0</span>)</label></div>
+      <p class="muted small">When someone drops out or leaves early, press <b>Stopped</b>. It keeps this list accurate and doesn't remove any laps.<span id="dropHint"> A 50-miler who stops after two loops is then listed in the 50K.</span></p>
       <div class="scroll" style="margin-top:10px">
-        <table><thead><tr><th>Bib</th><th>Name</th><th>Event</th><th class="num">Laps</th><th>Last crossing</th><th class="num">Elapsed</th><th>Since last</th></tr></thead>
+        <table><thead><tr><th>Bib</th><th>Name</th><th>Event</th><th class="num">Laps</th><th>Last crossing</th><th class="num">Elapsed</th><th>Since last</th><th>Status</th><th></th></tr></thead>
         <tbody id="runnersBody"></tbody></table>
       </div>
     </div>
@@ -166,8 +195,8 @@
     <div class="card">
       <div class="row" style="justify-content:space-between"><h2 style="margin:0">Participants (<span id="pCount">0</span>)</h2>
         <input id="pSearch" placeholder="Search" style="min-width:200px"></div>
-      <p class="muted small">Change <b>Start</b> to Early for early starters who all leave together. If an early starter leaves on their own, type <b>START</b> and their bib on the Enter bibs screen as they leave (it shows here in grey), or type their start time in <b>Own start time</b>. Change <b>Event</b> if someone switched distance. Untick <b>Ruck OK</b> for ruckers under the minimum pack weight.</p>
-      <div class="scroll"><table><thead><tr><th>Bib</th><th>Name</th><th>Team</th><th>G</th><th>Age</th><th>City</th><th>St</th><th>Event</th><th>Start</th><th>Own start time</th><th>Ruck OK</th><th></th></tr></thead>
+      <p class="muted small">Any detail can be corrected here; changes are saved as you go. Change <b>Start</b> to Early for early starters who all leave together. If an early starter leaves on their own, type <b>START</b> and their bib on the Enter bibs screen as they leave (it shows here in grey), or type their start time in <b>Own start time</b>. Change <b>Event</b> if someone switched distance. Untick <b>Ruck OK</b> for ruckers under the minimum pack weight.</p>
+      <div class="scroll"><table><thead><tr><th>Bib</th><th>First name</th><th>Last name</th><th>Team</th><th>G</th><th>Age</th><th>City</th><th>St</th><th>Event</th><th>Start</th><th>Own start time</th><th>Ruck OK</th><th></th></tr></thead>
         <tbody id="pBody"></tbody></table></div>
     </div>
   </section>
@@ -191,30 +220,40 @@
   <section id="tab-help">
     <div class="card help">
       <h2>How to time a race with Lap Timer</h2>
-      <p class="small">Lap Timer runs entirely inside this browser. It needs no internet, no account and no install. Everything is saved on this computer after every entry.</p>
+      <p class="small">Lap Timer runs entirely inside this browser and needs no internet, account or install. Every entry is saved on this device as you type it.</p>
       <h3>Before race day (at home)</h3>
       <ol>
-        <li>Open Lap Timer in <b>Chrome</b> or <b>Edge</b> on the laptop you will use at the race, either from the club's web link or from a downloaded copy (Setup &amp; backup → Download this app for offline use). Your race data stays in that browser on that laptop, so use the same laptop, and the same link or copy, throughout.</li>
+        <li>Choose one device and use it throughout. Race data stays in the browser where it was typed.
+          <ul>
+            <li><b>Laptop:</b> open Lap Timer in <b>Chrome</b> or <b>Edge</b>, from the club's web link or a downloaded copy (Setup &amp; backup → Download this app for offline use). Stay with the one you choose.</li>
+            <li><b>Phone or tablet:</b> open the web link once while online. On an iPhone or iPad, use Safari's <b>Share → Add to Home Screen</b> first, then always open it from that icon; otherwise Safari may erase the race after a week unused.</li>
+          </ul></li>
         <li><b>Setup &amp; backup</b>: choose the race and press <b>Use this race</b>.</li>
         <li><b>Practice</b> (recommended): in Setup, press <b>Load practice data</b>. Try typing bibs, voiding one, and looking at Results. Then press <b>Clear practice data</b>.</li>
-        <li><b>Participants</b>: in RunSignup, download the participant list as a CSV file. Choose that file here (or paste it), check the columns, press <b>Import</b>, then check that each event points to the right distance.</li>
-        <li>Laptop: bring the charger, turn off sleep and screen lock, and check that the clock is set automatically.</li>
+        <li><b>Participants</b>: assign bib numbers in RunSignup, then download the participant list as a CSV file. Choose that file here (or paste it), check the columns, press <b>Import</b>, then check that each event points to the right distance.</li>
+        <li>Bring the charger, turn off sleep and screen lock, and check that the clock is set automatically.</li>
       </ol>
       <h3>Race morning</h3>
       <ol start="6">
-        <li>Add late registrations in <b>Participants → Add one participant</b>.</li>
-        <li>Early starters who leave together: change their <b>Start</b> to <b>Early</b> and press <b>Start: Early start</b> when they go. Early starters who leave one at a time: type <b>START</b> and the bib (e.g. <b>START 123</b>) as each one leaves. For ruckers under the minimum pack weight, untick <b>Ruck OK</b>.</li>
-        <li><b>Setup &amp; backup → Choose a backup file</b>. A USB stick is ideal. The file then updates after every entry.</li>
-        <li>At each start, press its <b>Start</b> button on the Enter bibs screen (or type <b>START</b> / <b>START EARLY</b> and press Enter). <b>Weren't ready at the start?</b> No problem: press <b>Already started? Enter time</b> and type the time of day it went. Early starters who left on their own can be added later with <b>Add a missed crossing</b> (Bib: START 123, Time: when they left) or in Participants → Own start time. Laps typed before a start time is entered are kept and count once it's set.</li>
+        <li>Add late registrations in <b>Participants → Add one participant</b>. For a relay team, add each member with the same bib and team name. To correct a detail or change a bib, type over it in the list.</li>
+        <li>Ruckers under the minimum pack weight: untick <b>Ruck OK</b>.</li>
+        <li><b>Setup &amp; backup → Choose a backup file</b> (laptops only). A USB stick is ideal. The file then updates after every entry. If you close or restart the browser, press <b>Resume backup file</b> if it asks. On a phone or tablet, press <b>Download backup now</b> from time to time instead.</li>
+        <li>At each start, press its <b>Start</b> button on Enter bibs.
+          <ul>
+            <li><b>Early starters leaving together:</b> set their <b>Start</b> to <b>Early</b> in Participants, then press <b>Start: Early start</b> when they go.</li>
+            <li><b>Early starters leaving one at a time:</b> type the bib and press <b>Start this runner</b> as each one goes.</li>
+            <li><b>Weren't ready?</b> Press <b>Already started? Enter time</b>. For one runner, use <b>Add a missed crossing</b> and choose "started on their own". Laps typed before a start is entered count once it's set.</li>
+            <li><b>Pressed Start by mistake?</b> Press <b>Clear</b> beside it.</li>
+          </ul></li>
       </ol>
       <h3>During the race</h3>
       <ol start="10">
-        <li>Each time a runner finishes a lap, type their bib and press <b>Enter</b>. Check that the green line shows the right name and lap.</li>
-        <li><span class="tag t-bad">unknown bib</span> means that bib isn't in the participant list. The entry is kept; add the runner in Participants and it will count.<br>
+        <li>Each time a runner finishes a lap, type their bib and press <b>Enter</b>. Check that the green line shows the right name and lap. If runners finish together, type their bibs with spaces (<b>101 102</b>) to give them the same time.</li>
+        <li><span class="tag t-bad">unknown bib</span> means that bib isn't in the participant list. The entry is kept; in Participants, add the runner or correct their bib, and it will count.<br>
             <span class="tag t-warn">not counted · too soon</span> means the same bib was typed again too soon. If it really was a new lap, void the earlier, wrong entry.</li>
-        <li>Typed the wrong bib? Press <b>Edit</b> on that row and type the right number. Not a real crossing? Press <b>Void</b>. Missed a runner? Use <b>Add a missed crossing</b> with the time they crossed.</li>
-        <li>Someone asks "where's my runner?": use the <b>Runners</b> tab.</li>
-        <li>If a helper is available, a paper list of bib and time at the line is a good extra backup. It isn't required.</li>
+        <li>Wrong bib: press <b>Edit</b> on that row. Not a real crossing: press <b>Void</b>. Missed a runner: use <b>Add a missed crossing</b>. Wrong time: void the entry, then add a missed crossing with the right time.</li>
+        <li><b>Runners</b> shows where everyone is and who is still out. When someone drops out or leaves early, press <b>Stopped</b> there. They're listed as a DNF with their laps, except at OX12, where their laps count, and at Dawg Gone, where a 50-miler who stops after two loops is listed in the 50K.</li>
+        <li>Someone switched distance: change their <b>Event</b> in Participants.</li>
       </ol>
       <h3>After the race</h3>
       <ol start="15">
@@ -225,11 +264,10 @@
       </ol>
       <h3>If something goes wrong</h3>
       <ul>
-        <li><b>Browser closed or laptop restarted:</b> open this file again. Everything is still there.</li>
+        <li><b>Browser closed or device restarted:</b> open Lap Timer the same way as before (same link, icon or downloaded copy). Your entries are still there.</li>
         <li><b>Red banner "open in another tab":</b> close the other tabs or windows and keep one.</li>
         <li><b>Don't</b> use a private/incognito window, and don't clear the browser's history or site data during the race.</li>
-        <li><b>Switching laptops:</b> on the old one, Download backup now. On the new one, open this file and use Restore from a backup file.</li>
-        <li><b>A start was missed or recorded wrong:</b> Setup &amp; backup → Start times → enter the right time and press Set.</li>
+        <li><b>Switching devices:</b> on the old one, Download backup now. On the new one, open Lap Timer and use Restore from a backup file.</li>
       </ul>
     </div>
   </section>
@@ -243,10 +281,11 @@
         <button id="presetApply">Use this race</button>
         <span class="muted small" id="presetNote"></span>
       </div>
+      <p style="margin-bottom:0"><label><input type="checkbox" id="mastersChk"> Also list 40+, 50+ and 60+ winners in the awards</label> <span class="muted small">(for championship years, such as Broken Toe 2026)</span></p>
     </div>
     <div class="card" id="offlineCard" style="display:none">
       <h2>Use without internet</h2>
-      <p class="small">This page already keeps working if the connection drops, once it has been opened here once. To be completely independent of the internet, download a copy and open it from the laptop instead.</p>
+      <p class="small">This page already keeps working if the connection drops, once it has been opened here once. To be completely independent of the internet, download a copy and open it on a laptop instead. (Phones and tablets: use the web link.)</p>
       <button id="dlApp">Download this app for offline use</button>
       <p class="muted small">The online page and a downloaded copy keep separate data. Pick one and use the same one for the whole race (a backup file moves a race between them).</p>
     </div>
@@ -269,7 +308,7 @@
     </div>
     <div class="card">
       <h2>Practice</h2>
-      <p class="small">Load made-up runners and laps to rehearse, look at results, and print a sample report. Practice data is cleared when you start a real race.</p>
+      <p class="small">Load made-up runners and laps to rehearse, look at results, and print a sample report. Your real participant list is set aside and comes back when you clear the practice data.</p>
       <div class="row"><button id="demoLoad">Load practice data</button><button id="demoClear">Clear practice data</button></div>
     </div>
     <div class="card">
@@ -280,12 +319,12 @@
     <div class="card">
       <details>
         <summary>Advanced race settings (for the person who set this up)</summary>
-        <p class="muted small">Laps per distance, loop length, time limits, cutoffs ("lap N must begin by HH:MM"), minimum lap time, award depth, age groups. Fixed-time lap rule: <code>startedBefore</code> counts a lap begun before the horn; <code>finishedBy</code> only counts laps finished by the horn.</p>
+        <p class="muted small">Laps per distance, loop length, time limits, cutoffs ("lap N must begin by HH:MM"), minimum lap time, whether a stopped runner can drop to a shorter distance (<code>dropDown</code>), award depth, age groups. Fixed-time lap rule: <code>startedBefore</code> counts a lap begun before the horn; <code>finishedBy</code> only counts laps finished by the horn.</p>
         <textarea id="advJson" rows="18"></textarea>
         <div class="row" style="margin-top:8px"><button id="advApply">Save settings</button><span id="advMsg" class="small"></span></div>
       </details>
     </div>
-    <p class="muted small">Lap Timer v1 · runs entirely in this browser; nothing is sent over the internet.</p>
+    <p class="muted small">Lap Timer v1.1 · runs entirely in this browser; nothing is sent over the internet.</p>
   </section>
 </main>
 
@@ -300,7 +339,7 @@ const Engine = (() => {
   const AW = (o = {}) => Object.assign({
     overallDepth: 3, genders: ['M', 'F', 'X'], teamDepth: 3,
     ageGroups: { enabled: false, width: 10, minAge: 20, maxAge: 70 }, agDepth: 3,
-    earlyEligible: false, overCutoffEligible: false, dropDownEligible: false
+    masters: [], lastFinisher: null, earlyEligible: false, overCutoffEligible: false, dropDownEligible: false
   }, o);
   const D = (name, laps, aliases = []) => ({ name, laps, aliases });
   const START_GROUPS = (early) => {
@@ -317,7 +356,7 @@ const Engine = (() => {
         id: 'run', name: '50K', kind: 'individual', mode: 'distance', lapMiles: 10.3,
         distances: [D('50K', 3, K50)], timeLimitH: 9,
         cutoffs: [{ distance: '50K', lap: 3, by: '13:30' }], minLapMin: 45,
-        awards: AW(), match: []
+        awards: AW({ lastFinisher: { distance: '50K', label: 'Dig Down Deep (last finisher within the limit)' } }), match: []
       }]
     },
     dawggone: {
@@ -325,7 +364,8 @@ const Engine = (() => {
       groups: [{
         id: 'run', name: '50K / 50 Mile', kind: 'individual', mode: 'distance', lapMiles: null,
         distances: [D('50K', 2, K50), D('50 Mile', 3, M50)], timeLimitH: 14.5,
-        cutoffs: [], minLapMin: 75, awards: AW(), match: []
+        cutoffs: [], minLapMin: 75, dropDown: true, match: [],
+        awards: AW({ overallDepth: 0, dropDownEligible: true, lastFinisher: { distance: '50 Mile', label: 'Tail of the Dawg (last finisher within the limit)' } })
       }]
     },
     anotherdam: {
@@ -357,7 +397,7 @@ const Engine = (() => {
         id: 'run', name: '12 Hour', kind: 'individual', mode: 'time', lapMiles: 2.75,
         distances: [D('12 Hour', 0, ['12'])], durationH: 12, lapRule: 'startedBefore',
         mileageAwardLaps: 13, cutoffs: [], minLapMin: 14,
-        awards: AW({ genders: ['M', 'F', 'X'], ageGroups: { enabled: true, width: 10, minAge: 20, maxAge: 70 } }),
+        awards: AW({ ageGroups: { enabled: true, width: 10, minAge: 20, maxAge: 70 }, agDepth: 0 }),   // age groups are shown, not awarded
         match: []
       }, {
         id: 'ruck', name: '12 Hour Ruck', kind: 'individual', mode: 'time', lapMiles: 2.75,
@@ -389,7 +429,29 @@ const Engine = (() => {
       }]
     }
   };
+  const RACE_REV = 2;
+  for (const p of Object.values(PRESETS)) p.rev = RACE_REV;
   const clone = (o) => JSON.parse(JSON.stringify(o));
+  // "#007" and "007" are the same bib as "7".
+  const plainBib = (b) => String(b ?? '').trim().replace(/^#/, '').replace(/^0+(?=\d)/, '');
+  // Bring races and backups saved by earlier versions up to date.
+  function upgrade(state) {
+    if (state.saved) upgrade(state.saved);
+    const src = PRESETS[state.presetId];
+    if (src && (state.race.rev || 1) < 2) {
+      for (const g of state.race.groups) {
+        const o = src.groups.find(x => x.id === g.id); if (!o) continue;
+        if (o.dropDown) g.dropDown = true;
+        g.awards = clone(o.awards);
+      }
+      state.race.rev = RACE_REV;
+    }
+    for (const p of state.participants) {
+      p.bib = plainBib(p.bib);
+      if (typeof p.startTime === 'number') p.startTime = fmtClock(p.startTime);
+    }
+    return state;
+  }
 
   function newState(presetId) {
     return {
@@ -501,7 +563,7 @@ const Engine = (() => {
       if (!first && !last && get(r, 'name')) {
         const parts = get(r, 'name').split(/\s+/); last = parts.length > 1 ? parts.pop() : ''; first = parts.join(' ');
       }
-      const bib = get(r, 'bib').replace(/^#/, '');
+      const bib = plainBib(get(r, 'bib'));
       let age = parseInt(get(r, 'age'), 10);
       if (isNaN(age)) age = get(r, 'dob') ? ageFromDob(get(r, 'dob')) : null;
       const ev = get(r, 'event'); if (ev) events.add(ev);
@@ -567,6 +629,18 @@ const Engine = (() => {
     return { map, warnings };
   }
 
+  // Own start times are kept as a time of day and placed on race day, so they can be typed in advance.
+  function raceDay(state) {
+    const starts = state.race.startGroups.map(g => g.startTime).filter(t => t != null);
+    if (mainStart(state) != null) return mainStart(state);
+    if (starts.length) return starts[0];
+    return state.entries.length ? Math.min(...state.entries.map(e => e.t)) : Date.now();
+  }
+  function timeOnRaceDay(state, hms) {
+    const [h, m, x] = hms.split(':').map(Number), d = new Date(raceDay(state));
+    return d.setHours(h, m, x || 0, 0);
+  }
+
   // Individual starts typed as "START <bib>" (latest non-void wins).
   function personalStarts(state) {
     const m = new Map();
@@ -578,7 +652,7 @@ const Engine = (() => {
   function startFor(state, ent, ps) {
     const main = mainStart(state), p = ent.p, sg = startOf(state, ent.startGroup);
     let t = null, source = 'group';
-    if (p.startTime != null && p.startTime !== '') { t = +p.startTime; source = 'manual'; }
+    if (p.startTime != null && p.startTime !== '') { t = timeOnRaceDay(state, p.startTime); source = 'manual'; }
     else if (ps && ps.has(ent.bib)) { t = ps.get(ent.bib).t; source = 'own'; }
     if (t == null) return { t: sg.startTime, early: !sg.awardEligible, source };
     const early = main == null ? true : t < main - 30000;          // 30 s grace around the gun
@@ -593,7 +667,7 @@ const Engine = (() => {
     const ms = mainStart(state), ps = personalStarts(state);
     const minAny = Math.min(...state.race.groups.map(g => g.minLapMin || 0));
     for (const e of sorted) {
-      if (e.kind === 'start') { info.set(e.id, { status: 'start' }); continue; }
+      if (e.kind === 'start') { info.set(e.id, { status: e.void ? 'void' : 'start' }); continue; }
       if (e.kind === 'pstart') { info.set(e.id, { status: e.void ? 'void' : 'pstart', ent: ents.map.get(e.bib) }); continue; }
       if (e.void) { info.set(e.id, { status: 'void' }); continue; }
       const ent = ents.map.get(e.bib);
@@ -648,7 +722,9 @@ const Engine = (() => {
           bib: e.bib, name: e.name, gender: e.gender, age: e.age, city: e.city, state: e.state,
           members: e.members, startGroup: e.startGroup, early: S.early, startSource: S.source,
           ruckOk: e.ruckOk, laps: cr.length, crossings: cr, start: st, notes: [], flags: {},
-          regDistance: e.regDistance ? e.regDistance.name : null
+          regDistance: e.regDistance ? e.regDistance.name : null,
+          // Typing the bib again after "Stopped" puts the runner back on course.
+          stopped: e.members.some(m => m.stoppedAt && !(cr.length && cr[cr.length - 1] > m.stoppedAt))
         };
         if (g.mode === 'time') {
           r.distance = g.distances[0].name;
@@ -660,6 +736,11 @@ const Engine = (() => {
         } else {
           const ds = g.distances.slice().sort((a, b) => a.laps - b.laps);
           let fin = null; for (const d of ds) if (d.laps <= cr.length) fin = d;
+          // Short of the registered distance is a DNF, unless the race lets a runner who stops drop to a shorter one.
+          if (fin && e.regDistance && fin.laps < e.regDistance.laps && !(g.dropDown && r.stopped)) {
+            if (g.dropDown) r.flags.couldDrop = fin.name;
+            fin = null;
+          }
           if (!fin) {
             r.status = cr.length ? 'DNF' : 'DNS'; r.distance = r.regDistance || ds[ds.length - 1].name;
             r.time = null; r.last = cr.length ? cr[cr.length - 1] : null;
@@ -667,7 +748,7 @@ const Engine = (() => {
             r.status = 'FIN'; r.distance = fin.name;
             r.last = cr[fin.laps - 1]; r.time = r.last - st;
             const reg = e.regDistance;
-            if (reg && fin.laps < reg.laps) { r.flags.dropped = true; r.notes.push(`Registered ${reg.name}`); }
+            if (reg && fin.laps < reg.laps) { r.flags.dropped = true; r.notes.push(`Dropped from ${reg.name}`); }
             if (reg && fin.laps > reg.laps) r.notes.push(`Moved up from ${reg.name}`);
             if (cr.length > fin.laps && fin === ds[ds.length - 1]) r.notes.push(`${cr.length - fin.laps} extra lap(s) ignored`);
             for (const c of (g.cutoffs || [])) {
@@ -682,6 +763,10 @@ const Engine = (() => {
           }
           r.miles = g.lapMiles && r.status === 'FIN' ? +(fin.laps * g.lapMiles).toFixed(2) : null;
         }
+        const need = g.mode === 'time' ? Infinity : (e.regDistance || g.distances.slice().sort((a, b) => b.laps - a.laps)[0]).laps;
+        const horn = g.mode === 'time' && ms != null ? ms + g.durationH * HOUR : null;
+        r.where = cr.length >= need || (horn != null && r.last != null && r.last >= horn) ? 'finished'
+          : r.stopped ? 'stopped' : st == null ? 'waiting' : 'out';
         if (r.early) r.notes.push(S.source === 'group' ? 'Early start' : `Early start ${fmtClock(st)}`);
         else if (S.late) r.notes.push(`Own start ${fmtClock(st)}`);
         if (g.ruckRule && !r.ruckOk) r.notes.push('Under ruck weight');
@@ -698,22 +783,33 @@ const Engine = (() => {
         else fin.sort((a, b) => a.time - b.time || cmpBib(a, b));
         const gp = {}, ap = {};
         const ag = g.awards.ageGroups;
-        fin.forEach((r, i) => {
-          r.place = i + 1;
-          if (r.gender) { gp[r.gender] = (gp[r.gender] || 0) + 1; r.genderPlace = gp[r.gender]; }
+        const all = {};
+        const place = (seen, key, r) => {          // ties share a place: 1, 2, 2, 4
+          const k = seen[key] = seen[key] || { n: 0 }; k.n++;
+          if (!k.prev || !tied(g, k.prev, r)) k.place = k.n;
+          k.prev = r; return k.place;
+        };
+        fin.forEach((r) => {
+          r.place = place(all, 'all', r);
+          if (r.gender) r.genderPlace = place(gp, r.gender, r);
           if (ag.enabled && g.kind !== 'team') {
             r.ageGroup = r.gender ? `${r.gender} ${ageGroupLabel(r.age, ag)}` : '';
-            if (r.ageGroup) { ap[r.ageGroup] = (ap[r.ageGroup] || 0) + 1; r.agPlace = ap[r.ageGroup]; }
+            if (r.ageGroup) r.agPlace = place(ap, r.ageGroup, r);
           }
         });
         const dnf = list.filter(r => r.status === 'DNF').sort((a, b) => b.laps - a.laps || a.last - b.last || cmpBib(a, b));
         const dns = list.filter(r => r.status === 'DNS').sort(cmpBib);
-        sections.push({ distance: dName, finishers: fin, dnf, dns, awards: awardsFor(g, fin) });
+        sections.push({ distance: dName, finishers: fin, dnf, dns, awards: awardsFor(g, fin, dName) });
       }
       results.push({ group: g, sections });
     }
+    for (const G of results) {
+      const c = G.sections.flatMap(S => S.dnf).filter(r => r.flags.couldDrop);
+      if (c.length) warnings.push(`Registered for ${c[0].regDistance}, with enough laps for the ${c[0].flags.couldDrop}: bib ${c.map(r => r.bib).join(', ')}. If they stopped there, press Stopped in Runners to list them in the ${c[0].flags.couldDrop}. Until then they count as DNF.`);
+    }
     return { results, info, ents, warnings };
   }
+  function tied(g, a, b) { return g.mode === 'time' ? a.laps === b.laps && a.last === b.last : a.time === b.time; }
   function cmpBib(a, b) { return String(a.bib).localeCompare(String(b.bib), undefined, { numeric: true }); }
 
   function eligible(g, r) {
@@ -725,24 +821,34 @@ const Engine = (() => {
     if (r.flags.dropped && !a.dropDownEligible) return false;
     return true;
   }
-  function awardsFor(g, fin) {
+  function awardsFor(g, fin, dName) {
     const a = g.awards, out = [], winners = new Set();
     const el = fin.filter(r => eligible(g, r));
-    if (g.kind === 'team') {
-      el.slice(0, a.teamDepth).forEach((r, i) => { out.push({ category: 'Overall', place: i + 1, row: r }); winners.add(r); });
-      return out;
-    }
+    // Add the top `depth` of a list. Tied runners share a place, so a tie for the last place lists everyone in it.
+    const give = (category, list, depth) => {
+      let place = 0;
+      list.forEach((r, i) => {
+        if (!i || !tied(g, list[i - 1], r)) place = i + 1;
+        if (place <= depth) { out.push({ category, place, row: r }); winners.add(r); }
+      });
+    };
+    const last = () => {
+      if (!a.lastFinisher || a.lastFinisher.distance !== dName || !el.length) return;
+      const z = el[el.length - 1];
+      for (const r of el) if (tied(g, r, z)) out.push({ category: a.lastFinisher.label, place: '', row: r });
+    };
+    if (g.kind === 'team') { give('Overall', el, a.teamDepth); last(); return out; }
     const gname = { M: 'Male', F: 'Female', X: 'Non-binary' };
-    for (const gen of a.genders) {
-      el.filter(r => r.gender === gen).slice(0, a.overallDepth)
-        .forEach((r, i) => { out.push({ category: `Overall ${gname[gen] || gen}`, place: i + 1, row: r }); winners.add(r); });
-    }
-    if (a.ageGroups.enabled) {
+    for (const gen of a.genders) give(`Overall ${gname[gen] || gen}`, el.filter(r => r.gender === gen), a.overallDepth);
+    for (const min of a.masters || []) for (const gen of a.genders)
+      give(`${min}+ ${gname[gen] || gen}`, el.filter(r => r.gender === gen && r.age != null && r.age >= min && !winners.has(r)), 1);
+    if (a.ageGroups.enabled && a.agDepth) {
       const byAG = {};
       for (const r of el) if (!winners.has(r) && r.ageGroup) (byAG[r.ageGroup] = byAG[r.ageGroup] || []).push(r);
       const keys = Object.keys(byAG).sort((x, y) => x.localeCompare(y, undefined, { numeric: true }));
-      for (const k of keys) byAG[k].slice(0, a.agDepth).forEach((r, i) => out.push({ category: `Age group ${k}`, place: i + 1, row: r }));
+      for (const k of keys) give(`Age group ${k}`, byAG[k], a.agDepth);
     }
+    last();
     return out;
   }
 
@@ -799,11 +905,30 @@ const Engine = (() => {
       const tok = m[1], id = (tok || 'MAIN').toUpperCase();
       const sg = state.race.startGroups.find(g => g.id === id || (/^[A-Za-z]/.test(tok) && g.label.toUpperCase().startsWith(id)));
       if (sg) return { kind: 'start', group: sg.id };
-      if (/^[A-Za-z0-9-]{1,10}$/.test(tok)) return { kind: 'pstart', bib: tok.replace(/^0+(?=\d)/, '') };
-      return { error: `Not understood. Use ${state.race.startGroups.map(g => 'START ' + g.id).join(', ')}, or START and a bib number for one runner.` };
+      const bib = plainBib(tok);                   // a word without a digit is a typo, unless it really is someone's bib
+      if (/^[A-Za-z0-9-]{1,10}$/.test(bib) && (/\d/.test(bib) || state.participants.some(p => p.bib === bib))) return { kind: 'pstart', bib };
+      return { error: `No start recorded: "${s}" not understood. Use ${state.race.startGroups.map(g => g.id === 'MAIN' ? 'START' : 'START ' + g.id).join(', ')}, or START and a bib number.` };
     }
     if (!/^[A-Za-z0-9-]{1,10}$/.test(s)) return { error: `"${s}" doesn't look like a bib number.` };
-    return { kind: 'bib', bib: s.replace(/^0+(?=\d)/, '') };
+    return { kind: 'bib', bib: plainBib(s) };
+  }
+  // One line may hold several bibs ("101 102" or "START 101 102"): runners who crossed together.
+  function parseLine(state, raw) {
+    const m = String(raw || '').trim().match(/^(start\s+)?([\s\S]*)$/i), toks = m[2].split(/[\s,.;+&/]+/).filter(Boolean);
+    if (toks.length < 2) return [parseInput(state, (m[1] || '') + (toks[0] || m[2]))];
+    const out = [], seen = new Set();
+    for (const t of toks) {
+      const p = parseInput(state, (m[1] || '') + t);
+      if (!p.error && p.kind === 'start') p.error = 'Record a group start by itself.';
+      if (p.error) return [p];
+      if (!seen.has(p.bib)) { seen.add(p.bib); out.push(p); }
+    }
+    return out;
+  }
+  // After a start entry is voided or restored, the most recent one left (if any) sets the group's time.
+  function syncStart(state, group) {
+    const left = state.entries.filter(e => e.kind === 'start' && e.group === group && !e.void);
+    state.race.startGroups.find(g => g.id === group).startTime = left.length ? left[left.length - 1].t : null;
   }
   function addEntry(state, parsed, t, opts = {}) {
     const e = { id: state.nextId++, t, kind: parsed.kind, void: false, manual: !!opts.manual };
@@ -878,7 +1003,8 @@ const Engine = (() => {
 
   return {
     PRESETS, newState, parseCSV, toCSV, guessMapping, importParticipants, matchEvent, normGender, ageFromDob,
-    compute, processEntries, entities, fmtDur, fmtClock, resultsCSV, entriesCSV, parseInput, addEntry,
+    compute, processEntries, entities, fmtDur, fmtClock, resultsCSV, entriesCSV, parseInput, parseLine, addEntry, syncStart,
+    upgrade, plainBib,
     demo, placementOf, ageGroupLabel, FIELDS, clone, mainStart, startFor, personalStarts
   };
 })();
@@ -891,11 +1017,11 @@ if (typeof module !== 'undefined') module.exports = Engine;
 const E = Engine, KEY = 'laptimer.v1';
 const $ = (s, r = document) => r.querySelector(s), $$ = (s, r = document) => [...r.querySelectorAll(s)];
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
-let state, res, storageOK = true, bkHandle = null, bkTimer = null, bkErr = '';
+let state, res, storageOK = true, bkHandle = null, bkTimer = null, bkErr = '', bkPaused = '';   // bkPaused: name of a backup file waiting for permission
 
 // ---------- Storage ----------
 function load() {
-  try { const s = localStorage.getItem(KEY); if (s) return JSON.parse(s); } catch (e) { storageOK = false; }
+  try { const s = localStorage.getItem(KEY); if (s) return E.upgrade(JSON.parse(s)); } catch (e) { storageOK = false; }
   return E.newState('tiedye');
 }
 function save() {
@@ -904,11 +1030,41 @@ function save() {
   renderBanners();
 }
 async function writeBackup() {
+  if (!bkHandle) return;
   try { const w = await bkHandle.createWritable(); await w.write(JSON.stringify(state)); await w.close(); bkErr = '';
     $('#bkStatus').textContent = `Saving to ${bkHandle.name} · last saved ${E.fmtClock(Date.now())}`; }
-  catch (e) { bkErr = 'Backup file could not be written. Choose it again in Setup.'; $('#bkStatus').textContent = bkErr; }
+  catch (e) { bkErr = 'Backup file could not be written. Choose it again in Setup & backup.'; $('#bkStatus').textContent = bkErr; }
   renderBanners();
 }
+// Remember the backup file across restarts. The browser may ask for permission again, which needs a click.
+const BK = 'laptimer.backupfile';
+function bkDb(mode, fn) {
+  return new Promise((ok, no) => { const o = indexedDB.open('laptimer', 1);
+    o.onupgradeneeded = () => o.result.createObjectStore('kv'); o.onerror = () => no(o.error);
+    o.onsuccess = () => { try { const tx = o.result.transaction('kv', mode), rq = fn(tx.objectStore('kv')); tx.oncomplete = () => { ok(rq.result); o.result.close(); }; tx.onerror = tx.onabort = () => no(tx.error); } catch (e) { no(e); } }; });
+}
+async function bkRemember(h) {
+  try { if (h) localStorage.setItem(BK, h.name); else localStorage.removeItem(BK); } catch (e) {}
+  try { await bkDb('readwrite', st => h ? st.put(h, 'file') : st.delete('file')); } catch (e) {}
+}
+async function bkResume() {   // on opening the page
+  let name = null; try { name = localStorage.getItem(BK); } catch (e) {}
+  if (!name) return;
+  try { const h = await bkDb('readonly', st => st.get('file'));
+    if (h && await h.queryPermission({ mode: 'readwrite' }) === 'granted') { bkHandle = h; await writeBackup(); return; } } catch (e) {}
+  bkPaused = name; renderBanners();
+}
+async function pickBackup() {
+  try { const h = await window.showSaveFilePicker({ suggestedName: `${slug()}_backup.json`, types: [{ description: 'Lap Timer backup', accept: { 'application/json': ['.json'] } }] });
+    bkHandle = h; bkPaused = ''; await bkRemember(h); await writeBackup(); } catch (e) { /* cancelled */ }
+}
+async function bkReconnect() {
+  let h = null; try { h = await bkDb('readonly', st => st.get('file')); } catch (e) {}
+  if (!h) return pickBackup();
+  try { if (await h.requestPermission({ mode: 'readwrite' }) !== 'granted') return; } catch (e) { return pickBackup(); }
+  bkHandle = h; bkPaused = ''; await writeBackup();
+}
+function bkForget() { bkHandle = null; bkPaused = ''; bkErr = ''; $('#bkStatus').textContent = ''; bkRemember(null); renderBanners(); }
 if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(() => {});
 
 function download(name, text, type = 'text/csv') {
@@ -952,9 +1108,16 @@ function renderBanners() {
   const b = [];
   if (!storageOK) b.push(`<div class="banner bad"><b>This browser is not saving entries.</b> Use Chrome or Edge in a normal (not private) window, and download a backup in Setup.</div>`);
   if (bkErr) b.push(`<div class="banner warn">${esc(bkErr)}</div>`);
-  if (state.demo) b.push(`<div class="banner info">Practice data is loaded. Clear it in <b>Setup &amp; backup</b> before the real race.</div>`);
-  $('#banners').innerHTML = b.join('');
+  if (otherTab) b.unshift('<div class="banner bad"><b>Lap Timer is open in another tab or window.</b> Close the others and use only one.</div>');
+  if (bkPaused) b.push(`<div class="banner warn"><b>The backup file ${esc(bkPaused)} is not being updated</b> since Lap Timer was reopened. Your entries are still saved in this browser. <button class="small" data-bk="on">Resume backup file</button> <button class="small" data-bk="off">Stop using it</button></div>`);
+  const ms = E.mainStart(state), DAY18 = 18 * 3600000;
+  if (!state.demo && ms != null && Date.now() - ms > DAY18 && !state.entries.some(e => e.kind === 'bib' && !e.void && e.t - ms < DAY18))
+    b.push(`<div class="banner warn"><b>The main start is recorded as ${esc(new Date(ms).toLocaleString())}.</b> If that isn't this race, press <b>Clear</b> beside it on Enter bibs, then record the real start.</div>`);
+  if (state.demo) b.push(`<div class="banner info">Practice data is loaded. Clear it in <b>Setup &amp; backup</b> before the real race.${state.saved ? ' Your real participant list is safe and will come back.' : ''}</div>`);
+  const html = b.join(''); if (html !== bannerHtml) $('#banners').innerHTML = bannerHtml = html;
 }
+let otherTab = false, bannerHtml = '';
+$('#banners').addEventListener('click', (ev) => { const b = ev.target.closest('[data-bk]'); if (b) (b.dataset.bk === 'on' ? bkReconnect : bkForget)(); });
 
 // ---------- Entry ----------
 const statusTag = {
@@ -966,7 +1129,7 @@ const statusTag = {
 };
 function describe(e) {
   const inf = res.info.get(e.id) || {};
-  if (e.kind === 'start') { const sg = state.race.startGroups.find(s => s.id === e.group); return { who: `<b>${esc(sg ? sg.label : e.group)}</b>`, lap: '', tag: statusTag.start(), inf }; }
+  if (e.kind === 'start') { const sg = state.race.startGroups.find(s => s.id === e.group); return { who: `<b>${esc(sg ? sg.label : e.group)}</b>`, lap: '', tag: e.void ? statusTag.void() : statusTag.start(), inf }; }
   const ent = inf.ent || res.ents.map.get(e.bib);
   let who = ent ? `${esc(ent.name)} <span class="muted small">${esc(ent.group.name)}${ent.regDistance && ent.group.distances.length > 1 ? ' · ' + esc(ent.regDistance.name) : ''}</span>` : '<span class="muted">—</span>';
   return { who, lap: inf.status === 'ok' ? inf.lap : '', inf,
@@ -980,44 +1143,72 @@ function renderEntry() {
     return `<tr class="${e.void ? 'void' : ''}"><td>${E.fmtClock(e.t)}</td><td class="bib">${e.kind === 'start' ? '▶' : esc(e.bib)}</td><td>${d.who}</td><td class="num">${d.lap}</td><td>${d.tag}</td>
       <td class="row" style="gap:4px;flex-wrap:nowrap">${e.kind !== 'start' ? `<button class="small" data-edit="${e.id}">Edit</button>` : ''}<button class="small" data-void="${e.id}">${e.void ? 'Unvoid' : 'Void'}</button></td></tr>`;
   }).join('');
-  $('#recentBody').innerHTML = rows || '<tr><td colspan="6" class="muted">No entries yet.</td></tr>';
+  $('#recentBody').innerHTML = rows || '<tr><td colspan="6" class="muted none">No entries yet.</td></tr>';
   $('#startBtns').innerHTML = state.race.startGroups.map(sg =>
     sg.startTime == null
       ? `<span class="row" style="gap:4px"><button class="primary" data-start="${sg.id}">Start: ${esc(sg.label)}</button><button data-starttime="${sg.id}">Already started? Enter time</button></span>`
-      : `<span class="small muted">${esc(sg.label)} started ${E.fmtClock(sg.startTime)} <button class="small" data-starttime="${sg.id}">Change</button></span>`).join(' ');
+      : `<span class="small muted">${esc(sg.label)} started ${E.fmtClock(sg.startTime)} <button class="small" data-starttime="${sg.id}">Change</button> <button class="small" data-startclear="${sg.id}">Clear</button></span>`).join(' ');
+  $('#ownStartBox').style.display = state.race.startGroups.some(g => g.id === 'EARLY') ? '' : 'none';
+  // Number keypad on phones and tablets, unless some bibs have letters. (This doesn't affect a real keyboard.)
+  const mode = state.participants.some(p => /[^\d]/.test(p.bib || '')) ? 'text' : 'decimal';
+  $('#bibInput').inputMode = mode; $('#manBib').inputMode = mode;
   $('#raceTitle').textContent = state.race.name;
 }
 function msg(text, cls) { const m = $('#entryMsg'); m.className = cls; m.innerHTML = text; }
 function submitEntry(raw, t, opts = {}) {
-  const p = E.parseInput(state, raw);
+  const ps = E.parseLine(state, raw), p = ps[0];
   if (p.error) { if (p.error !== 'empty') { msg(esc(p.error), 'msg-bad'); beep(false); shake(); } return false; }
+  if (opts.manual && !notFuture(t)) return false;
   if (p.kind === 'start') {
     const sg = state.race.startGroups.find(s => s.id === p.group);
     if (sg.startTime != null && !confirm(`${sg.label} was already started at ${E.fmtClock(sg.startTime)}.\nReplace it with ${E.fmtClock(t)}?`)) return false;
     E.addEntry(state, p, t, { replaceStart: true, manual: opts.manual });
-    if (state.demo) { /* keep */ }
     save(); recompute(); renderEntry(); msg(`${esc(sg.label)} recorded at ${E.fmtClock(t)}`, 'msg-ok'); beep(true); return true;
   }
-  if (p.kind === 'pstart' && state.entries.some(x => x.kind === 'bib' && x.bib === p.bib && !x.void) &&
-      !confirm(`Bib ${p.bib} already has laps recorded. Record a separate start for them at ${E.fmtClock(t)}?\nLaps before this time would no longer count.`)) return false;
-  const e = E.addEntry(state, p, t, opts); save(); recompute(); renderEntry();
-  const d = describe(e), s = d.inf.status;
-  if (s === 'ok') { msg(`${esc(p.bib)} · ${d.who} · lap ${d.lap}`, 'msg-ok'); beep(true); }
-  else if (s === 'pstart') { msg(`${esc(p.bib)} · ${d.who} · started at ${E.fmtClock(t)}`, 'msg-ok'); beep(true); }
-  else if (s === 'unknowndup') { msg(`Bib ${esc(p.bib)} is not in the participant list and was typed again too soon, so it is not counted.`, 'msg-warn'); beep(false); }
-  else if (s === 'unknown') { msg(`Bib ${esc(p.bib)} is not in the participant list. It was saved; add the runner in Participants and it will count.`, 'msg-bad'); beep(false); }
-  else if (s === 'dup') { msg(`Bib ${esc(p.bib)} was entered too soon after their last lap, so it is not counted. If it's real, void the earlier one.`, 'msg-warn'); beep(false); }
-  else if (s === 'nostart') { msg(`Saved, but this runner's start hasn't been recorded yet.`, 'msg-warn'); beep(false); }
-  else { msg(`Saved: ${d.tag}`, 'msg-warn'); beep(false); }
+  for (const q of ps)
+    if (q.kind === 'pstart' && state.entries.some(x => x.kind === 'bib' && x.bib === q.bib && !x.void) &&
+      !confirm(`Bib ${q.bib} already has laps recorded. Record a separate start for them at ${E.fmtClock(t)}?\nLaps before this time would no longer count.`)) return false;
+  const added = ps.map(q => E.addEntry(state, q, t, opts)); save(); recompute(); renderEntry();
+  const said = added.map(e => entryResult(e, t)), worst = ['msg-bad', 'msg-warn', 'msg-ok'].find(c => said.some(x => x[1] === c));
+  msg(said.map(x => `<div class="${x[1]}">${x[0]}</div>`).join(''), worst); beep(worst === 'msg-ok');
   return true;
 }
+function entryResult(e, t) {   // [message, class] for one entry just typed
+  const d = describe(e), s = d.inf.status, bib = esc(e.bib);
+  if (s === 'ok') return [`${bib} · ${d.who} · lap ${d.lap}`, 'msg-ok'];
+  if (s === 'pstart') return d.inf.ent ? [`${bib} · ${d.who} · started at ${E.fmtClock(t)}`, 'msg-ok']
+    : [`Start saved for bib ${bib} at ${E.fmtClock(t)}, but that bib is not in the participant list.`, 'msg-bad'];
+  if (s === 'unknowndup') return [`Bib ${bib} is not in the participant list and was typed again too soon, so it is not counted.`, 'msg-warn'];
+  if (s === 'unknown') return [`Bib ${bib} is not in the participant list. It was saved; add the runner in Participants and it will count.`, 'msg-bad'];
+  if (s === 'dup') return [`Bib ${bib} was entered too soon after their last lap, so it is not counted. If it's real, void the earlier one.`, 'msg-warn'];
+  if (s === 'nostart') return [`Bib ${bib} saved, but this runner's start hasn't been recorded yet.`, 'msg-warn'];
+  return [`Bib ${bib} saved: ${d.tag}`, 'msg-warn'];
+}
+function notFuture(t) { return t <= Date.now() + 60000 || state.demo || confirm(`${E.fmtClock(t)} is later than the time now. Use it anyway?\n(Times are on the 24-hour clock: 2:05 PM is 14:05.)`); }
 function shake() { const i = $('#bibInput'); i.classList.remove('shake'); void i.offsetWidth; i.classList.add('shake'); }
 $('#bibInput').addEventListener('keydown', (ev) => {
   if (ev.key !== 'Enter') return;
-  const t = Date.now(); ev.preventDefault();
-  const v = ev.target.value; if (submitEntry(v, t)) ev.target.value = '';
+  ev.preventDefault(); submitBox('');
 });
+function submitBox(prefix) {
+  const t = Date.now(), i = $('#bibInput'); let v = i.value.trim();
+  if (prefix) { if (!v) { msg('Type the bib first, then press Start this runner.', 'msg-bad'); i.focus(); return; } if (!/^start\b/i.test(v)) v = prefix + v; }
+  if (submitEntry(v, t)) i.value = ''; i.focus();
+}
+for (const [id, prefix] of [['#bibGo', ''], ['#ownStartBtn', 'START ']]) {
+  $(id).addEventListener('mousedown', (ev) => ev.preventDefault());   // keeps the phone keypad open
+  $(id).addEventListener('click', () => submitBox(prefix));
+}
 $('#startBtns').addEventListener('click', (ev) => {
+  const bc = ev.target.closest('[data-startclear]');
+  if (bc) {
+    const sg = state.race.startGroups.find(s => s.id === bc.dataset.startclear);
+    if (confirm(`Clear the ${sg.label} (${E.fmtClock(sg.startTime)})?\nAny laps already typed are kept, and count again once a start is recorded.`)) {
+      for (const e of state.entries) if (e.kind === 'start' && e.group === sg.id) e.void = true;
+      sg.startTime = null; save(); recompute(); renderEntry(); msg(`${esc(sg.label)} cleared.`, 'msg-ok');
+    }
+    $('#bibInput').focus(); return;
+  }
   const bt = ev.target.closest('[data-starttime]');
   if (bt) {
     const sg = state.race.startGroups.find(s => s.id === bt.dataset.starttime);
@@ -1025,6 +1216,7 @@ $('#startBtns').addEventListener('click', (ev) => {
     if (v == null || !v.trim()) { $('#bibInput').focus(); return; }
     const t = parseTimeOfDay(v);
     if (t == null) { alert('That time was not understood. Use a format like 08:00:00.'); return; }
+    if (!notFuture(t)) return;
     E.addEntry(state, { kind: 'start', group: sg.id }, t, { replaceStart: true, manual: true });
     save(); recompute(); renderEntry(); msg(`${esc(sg.label)} set to ${E.fmtClock(t)}. Laps already typed have been recalculated.`, 'msg-ok'); $('#bibInput').focus();
     return;
@@ -1035,8 +1227,8 @@ $('#startBtns').addEventListener('click', (ev) => {
 $('#recentBody').addEventListener('click', (ev) => {
   const b = ev.target.closest('[data-void]'); if (!b) return;
   const e = state.entries.find(x => x.id === +b.dataset.void); if (!e) return;
-  if (e.kind === 'start') { alert('To change a start time, use Setup & backup → Start times.'); return; }
-  e.void = !e.void; save(); recompute(); renderEntry(); $('#bibInput').focus();
+  if (e.kind === 'start' && !e.void && !confirm(`Void this start (${E.fmtClock(e.t)})?`)) return;
+  e.void = !e.void; if (e.kind === 'start') E.syncStart(state, e.group); save(); recompute(); renderEntry(); $('#bibInput').focus();
 });
 $('#recentBody').addEventListener('click', (ev) => {
   const b = ev.target.closest('[data-edit]'); if (!b) return;
@@ -1063,7 +1255,8 @@ function parseTimeOfDay(s) {
 $('#manAdd').addEventListener('click', () => {
   const t = parseTimeOfDay($('#manTime').value);
   if (t == null) { msg('Enter the time like 14:05:30.', 'msg-bad'); return; }
-  if (submitEntry($('#manBib').value, t, { manual: true })) { $('#manBib').value = ''; $('#manTime').value = ''; }
+  const v = $('#manBib').value.trim();
+  if (submitEntry(v && !/^start\b/i.test(v) ? $('#manKind').value + v : v, t, { manual: true })) { $('#manKind').value = ''; $('#manBib').value = ''; $('#manTime').value = ''; }
 });
 document.addEventListener('click', (ev) => {   // keep the bib box focused on the entry tab
   if (current() === 'entry' && !ev.target.closest('input,select,textarea,details,button')) $('#bibInput').focus();
@@ -1071,18 +1264,33 @@ document.addEventListener('click', (ev) => {   // keep the bib box focused on th
 
 // ---------- Runners ----------
 function renderRunners() {
-  const q = $('#runnerSearch').value.trim().toLowerCase(), now = Date.now(), rows = [];
+  const q = $('#runnerSearch').value.trim().toLowerCase(), now = Date.now(), rows = [], only = $('#onlyOut').checked;
+  let out = 0, any = false;
+  const label = { finished: '<span class="tag t-ok">finished</span>', stopped: '<span class="tag t-mute">stopped</span>', out: '<span class="tag t-warn">out</span>', waiting: '<span class="muted">not started</span>' };
+  $('#dropHint').style.display = state.race.groups.some(g => g.dropDown) ? '' : 'none';
   for (const G of res.results) for (const S of G.sections) for (const r of [...S.finishers, ...S.dnf, ...S.dns]) {
+    any = true; if (r.where === 'out') out++;
+    if (only && r.where !== 'out') continue;
     if (q && !(`${r.bib} ${r.name}`.toLowerCase().includes(q))) continue;
     const last = r.crossings[r.crossings.length - 1];
     rows.push({ r, G, last, html: `<tr><td>${esc(r.bib)}</td><td>${esc(r.name)}</td><td>${esc(G.group.name)}</td><td class="num">${r.laps}</td>
       <td>${last ? E.fmtClock(last) : ''}</td><td class="num">${last && r.start ? E.fmtDur(last - r.start) : ''}</td>
-      <td class="muted">${last ? E.fmtDur(now - last) + ' ago' : (r.start ? 'no laps yet' : '')}</td></tr>` });
+      <td class="muted">${last ? E.fmtDur(now - last) + ' ago' : (r.start ? 'no laps yet' : '')}</td>
+      <td>${label[r.where]}</td><td>${r.where === 'finished' ? '' : `<button class="small" data-stop="${esc(r.bib)}">${r.stopped ? 'Undo' : 'Stopped'}</button>`}</td></tr>` });
   }
   rows.sort((a, b) => String(a.r.bib).localeCompare(String(b.r.bib), undefined, { numeric: true }));
-  $('#runnersBody').innerHTML = rows.map(x => x.html).join('') || '<tr><td colspan="7" class="muted">No participants yet. Import them in Participants.</td></tr>';
+  $('#outCount').textContent = out;
+  $('#runnersBody').innerHTML = rows.map(x => x.html).join('') || `<tr><td colspan="9" class="muted">${any ? 'No matching runners.' : 'No participants yet. Import them in Participants.'}</td></tr>`;
 }
 $('#runnerSearch').addEventListener('input', renderRunners);
+$('#onlyOut').addEventListener('change', renderRunners);
+$('#runnersBody').addEventListener('click', (ev) => {
+  const b = ev.target.closest('[data-stop]'); if (!b) return;
+  const undo = b.textContent === 'Undo';
+  for (const p of state.participants) if (p.bib === b.dataset.stop) { if (undo) delete p.stoppedAt; else p.stoppedAt = Date.now(); }
+  save(); recompute(); renderRunners();
+});
+setInterval(() => { if (current() === 'runners') renderRunners(); }, 30000);
 
 // ---------- Participants ----------
 let pending = null;
@@ -1106,8 +1314,8 @@ function readColumns() {
 }
 function doImport() {
   if (pending.map.bib == null) { alert('Choose the Bib column.'); return; }
-  if (state.participants.length && !confirm(`Replace the current ${state.participants.length} participants with this list? Bib entries already typed are kept.`)) return;
-  if (state.demo) { clearDemo(true); }
+  if (state.demo) { clearDemo(true); renderParticipants(); }
+  if (state.participants.length && !confirm(`Replace the current ${state.participants.length} participants with this list? Any changes or additions you made here will be lost. Bib entries already typed are kept.`)) return;
   const rep = E.importParticipants(state, pending.rows, pending.map);
   save(); recompute();
   $('#mapBox').innerHTML = '';
@@ -1140,13 +1348,16 @@ function renderParticipants() {
   $('#pBody').innerHTML = state.participants.map((p, i) => {
     if (q && !`${p.bib} ${p.first} ${p.last} ${p.team}`.toLowerCase().includes(q)) return '';
     const pl = E.placementOf(state, p), v = pl.group.id + '|' + (pl.regDistance ? pl.regDistance.name : '');
-    return `<tr><td>${esc(p.bib)}</td><td>${esc(p.first)} ${esc(p.last)}</td><td>${esc(p.team)}</td><td>${esc(p.gender)}</td><td>${p.age ?? ''}</td><td>${esc(p.city)}</td><td>${esc(p.state)}</td>
+    const cell = (f, size, label) => `<td><input data-pi="${i}" data-pf="${f}" size="${size}" aria-label="${label}" autocomplete="off" value="${esc(p[f] ?? '')}"></td>`;
+    return `<tr>${cell('bib', 4, 'Bib')}${cell('first', 9, 'First name')}${cell('last', 11, 'Last name')}${cell('team', 9, 'Team')}
+      <td><select data-pi="${i}" data-pf="gender" aria-label="Gender">${['', 'M', 'F', 'X'].map(g => `<option ${g === (p.gender || '') ? 'selected' : ''}>${g}</option>`).join('')}</select></td>
+      ${cell('age', 2, 'Age')}${cell('city', 9, 'City')}${cell('state', 2, 'State')}
       <td><select data-pi="${i}" data-pf="place">${pl.regDistance ? '' : '<option value="">— choose —</option>'}${placeOptions(v)}</select></td>
       <td><select data-pi="${i}" data-pf="startGroup">${sgOpts(p.startGroup)}</select></td>
-      <td><input data-pi="${i}" data-pf="startTime" size="8" value="${p.startTime != null && p.startTime !== '' ? E.fmtClock(+p.startTime) : ''}" placeholder="${ownStart.has(p.bib) ? E.fmtClock(ownStart.get(p.bib).t) : ''}"></td>
+      <td><input data-pi="${i}" data-pf="startTime" size="8" value="${esc(p.startTime || '')}" placeholder="${ownStart.has(p.bib) ? E.fmtClock(ownStart.get(p.bib).t) : ''}"></td>
       <td>${hasRuck && pl.group.ruckRule ? `<input type="checkbox" data-pi="${i}" data-pf="ruckOk" ${p.ruckOk !== false ? 'checked' : ''}>` : ''}</td>
       <td><button class="small danger" data-pdel="${i}">Remove</button></td></tr>`;
-  }).join('') || '<tr><td colspan="12" class="muted">No participants yet.</td></tr>';
+  }).join('') || '<tr><td colspan="13" class="muted">No participants yet.</td></tr>';
   renderEventMap();
 }
 $('#pSearch').addEventListener('input', renderParticipants);
@@ -1156,27 +1367,63 @@ $('#pBody').addEventListener('change', (ev) => {
   else if (el.dataset.pf === 'ruckOk') p.ruckOk = el.checked;
   else if (el.dataset.pf === 'startTime') {
     if (el.value.trim() === '') delete p.startTime;
-    else { const t = parseTimeOfDay(el.value); if (t == null) { alert('Enter the start time like 07:42:00, or leave it blank.'); el.value = ''; return; } p.startTime = t; el.value = E.fmtClock(t); }
+    else { const t = parseTimeOfDay(el.value); if (t == null) { alert('Enter the start time like 07:42:00, or leave it blank.'); el.value = ''; return; } p.startTime = el.value = E.fmtClock(t); }
   }
-  else p[el.dataset.pf] = el.value;
+  else if (el.dataset.pf === 'bib') { if (!changeBib(p, el)) return; }
+  else if (el.dataset.pf === 'age') {
+    const v = el.value.trim();
+    if (v && !(/^\d{1,3}$/.test(v) && +v < 120)) { alert('Enter the age as a whole number, or leave it blank.'); el.value = p.age ?? ''; return; }
+    p.age = v ? +v : null; el.value = p.age ?? '';
+  }
+  else if (el.dataset.pf === 'team') { const v = el.value.trim(); for (const m of [p, ...teammates(p)]) setField(m, 'team', v); }
+  else { p[el.dataset.pf] = el.value.trim(); el.value = p[el.dataset.pf]; }
   save(); recompute();
 });
+// Set a field and its box in place. Redrawing the table here would lose the operator's place when tabbing.
+function setField(p, f, v) {
+  p[f] = v; const box = $(`#pBody [data-pi="${state.participants.indexOf(p)}"][data-pf="${f}"]`); if (box) box.value = v;
+}
+const plainBib = E.plainBib;
+function teammates(p) {   // other relay members sharing this bib
+  const g = E.placementOf(state, p).group;
+  return p.bib && g.kind === 'team' ? state.participants.filter(o => o !== p && o.bib === p.bib && E.placementOf(state, o).group.id === g.id) : [];
+}
+function changeBib(p, el) {
+  const old = p.bib, bib = plainBib(el.value), name = (o) => `${o.first} ${o.last}`.trim() || o.team, undo = () => { el.value = old; return false; };
+  if (bib === old) return undo();
+  if (bib && !/^[A-Za-z0-9-]{1,10}$/.test(bib)) { alert(`"${bib}" doesn't look like a bib number.`); return undo(); }
+  const mates = teammates(p), g = E.placementOf(state, p).group;
+  const clash = bib && state.participants.find(o => o !== p && !mates.includes(o) && plainBib(o.bib) === bib &&
+    !(g.kind === 'team' && E.placementOf(state, o).group.id === g.id));
+  if (clash) { alert(`Bib ${bib} already belongs to ${name(clash)}. Change or clear their bib first.`); return undo(); }
+  const all = mates.length && confirm(`${name(p)} shares bib ${old} with ${mates.map(name).join(', ')}.\n\nOK: change the whole team to ${bib || 'no bib'}.\nCancel: change only ${name(p)}.`);
+  // Entries belong to the bib that was typed. Offer to move them only if nobody keeps the old bib and the new one has none of its own.
+  const has = (b) => state.entries.filter(e => e.kind !== 'start' && e.bib === b), mine = old ? has(old) : [];
+  const oldFree = !state.participants.some(o => o !== p && !(all && mates.includes(o)) && o.bib === old);
+  for (const m of all ? [p, ...mates] : [p]) setField(m, 'bib', bib);
+  if (bib && mine.length && oldFree && !has(bib).length &&
+      confirm(`${mine.length} entr${mine.length === 1 ? 'y was' : 'ies were'} already typed for bib ${old}.\n\nOK: move to bib ${bib} (they belong to ${name(p)}).\nCancel: leave under bib ${old}.`))
+    for (const e of mine) { if (!e.origBib) e.origBib = e.bib; e.bib = bib; if (e.origBib === e.bib) delete e.origBib; }
+  return true;
+}
 $('#pBody').addEventListener('click', (ev) => {
   const b = ev.target.closest('[data-pdel]'); if (!b) return; const p = state.participants[+b.dataset.pdel];
   if (confirm(`Remove ${p.first} ${p.last} (bib ${p.bib})?`)) { state.participants.splice(+b.dataset.pdel, 1); save(); recompute(); renderParticipants(); }
 });
 $('#addBtn').addEventListener('click', () => {
   const v = {}; $$('#addForm [data-f]').forEach(el => v[el.dataset.f] = el.value.trim());
+  v.bib = E.plainBib(v.bib);
   if (!v.bib) { alert('Bib is required.'); return; }
   if (!v.team && !v.first && !v.last) { alert('Enter a name.'); return; }
   const [g, d] = v.place.split('|');
   const grp = state.race.groups.find(x => x.id === g);
   const clash = state.participants.find(p => p.bib === v.bib);
   if (clash && !(grp.kind === 'team' && E.placementOf(state, clash).group.id === g) && !confirm(`Bib ${v.bib} already belongs to ${clash.first} ${clash.last}. Add anyway?`)) return;
-  state.participants.push({ bib: v.bib.replace(/^0+(?=\d)/, ''), first: v.first, last: v.last, team: v.team, gender: E.normGender(v.gender), age: v.age ? +v.age : null,
+  state.participants.push({ bib: v.bib, first: v.first, last: v.last, team: v.team, gender: E.normGender(v.gender), age: v.age ? +v.age : null,
     city: v.city, state: v.state, event: '', groupOverride: g, distanceOverride: d, startGroup: 'MAIN', ruckOk: true, notes: 'Added on race day' });
   save(); recompute(); renderParticipants();
-  $$('#addForm [data-f]').forEach(el => { if (el.tagName === 'INPUT') el.value = ''; });
+  $$('#addForm [data-f]').forEach(el => { if (el.dataset.f !== 'place') el.value = ''; });
+  $('#addPlace').value = v.place;
 });
 
 // ---------- Results ----------
@@ -1198,13 +1445,13 @@ function renderResults() {
         const m = S.finishers.filter(r => r.flags.mileage);
         if (m.length) out.push(`<p class="small"><b>Mileage award (${g.mileageAwardLaps}+ laps${g.lapMiles ? ', ' + (g.mileageAwardLaps * g.lapMiles).toFixed(2) + ' mi' : ''}):</b> ${m.map(r => esc(`${r.name} (${r.bib})`)).join(', ')}</p>`);
       }
-      out.push(`<h3>Results</h3><table><thead><tr><th class="num">Place</th><th>Bib</th><th>Name</th><th>${g.kind === 'team' ? 'Members' : 'G'}</th>${g.kind === 'team' ? '' : '<th class="num">G Pl</th><th class="num">Age</th>'}${ag ? '<th>Age group</th><th class="num">AG Pl</th>' : ''}<th>City, St</th><th class="num">Laps</th>${g.lapMiles ? '<th class="num">Miles</th>' : ''}<th class="num">Time</th><th>Notes</th></tr></thead><tbody>`);
+      out.push(`<h3>Results</h3><div class="wide"><table><thead><tr><th class="num">Place</th><th>Bib</th><th>Name</th><th>${g.kind === 'team' ? 'Members' : 'G'}</th>${g.kind === 'team' ? '' : '<th class="num">G Pl</th><th class="num">Age</th>'}${ag ? '<th>Age group</th><th class="num">AG Pl</th>' : ''}<th>City, St</th><th class="num">Laps</th>${g.lapMiles ? '<th class="num">Miles</th>' : ''}<th class="num">Time</th><th>Notes</th></tr></thead><tbody>`);
       const line = (r) => `<tr><td class="num">${r.place || ''}</td><td>${esc(r.bib)}</td><td>${esc(r.name)}</td>
         ${g.kind === 'team' ? `<td class="small">${esc(r.members.map(m => `${m.first} ${m.last}`).join(', '))}</td>` : `<td>${esc(r.gender)}</td><td class="num">${r.genderPlace || ''}</td><td class="num">${r.age ?? ''}</td>`}
         ${ag ? `<td>${esc(r.ageGroup || '')}</td><td class="num">${r.agPlace || ''}</td>` : ''}
         <td>${esc([r.city, r.state].filter(Boolean).join(', '))}</td><td class="num">${r.laps}</td>${g.lapMiles ? `<td class="num">${r.miles ?? ''}</td>` : ''}
         <td class="num">${r.status === 'FIN' ? E.fmtDur(r.time) : r.status}</td><td class="small">${esc(r.notes.join('; '))}</td></tr>`;
-      out.push(S.finishers.map(line).join(''), S.dnf.map(line).join(''), '</tbody></table>');
+      out.push(S.finishers.map(line).join(''), S.dnf.map(line).join(''), '</tbody></table></div>');
       if (S.dns.length) out.push(`<p class="small muted">No laps recorded (${S.dns.length}): ${S.dns.map(r => esc(r.bib)).join(', ')}</p>`);
       out.push('</div>');
     }
@@ -1218,7 +1465,8 @@ $('#logBtn').addEventListener('click', () => download(`${slug()}_entries_${stamp
 // ---------- Setup ----------
 function renderSetup() {
   $('#presetSel').innerHTML = Object.entries(E.PRESETS).map(([id, p]) => `<option value="${id}" ${state.presetId === id ? 'selected' : ''}>${esc(p.name)}</option>`).join('');
-  const real = state.entries.length && !state.demo;
+  const real = state.entries.some(e => !e.void) && !state.demo;
+  $('#mastersChk').checked = state.race.groups.some(g => (g.awards.masters || []).length);
   $('#presetApply').disabled = !!real;
   $('#presetNote').textContent = real ? 'Entries have been recorded. To change races, use "Start a new race".' : `Current: ${state.race.name}`;
   $('#startBody').innerHTML = state.race.startGroups.map(sg => `<tr><td>${esc(sg.label)}${sg.awardEligible ? '' : ' <span class="muted small">(not eligible for awards)</span>'}</td>
@@ -1230,8 +1478,10 @@ function renderSetup() {
   renderBanners();
 }
 $('#presetApply').addEventListener('click', () => {
-  const id = $('#presetSel').value, keepP = state.participants.length && !state.demo;
-  if (keepP && !confirm(`Switch to ${E.PRESETS[id].name}? The participant list is kept; check the event mapping afterwards.`)) return;
+  const id = $('#presetSel').value; if (state.demo) clearDemo(true);
+  if (state.entries.some(e => !e.void)) { alert('Real entries exist. Use Start a new race first.'); renderSetup(); renderEntry(); return; }
+  const keepP = state.participants.length;
+  if (keepP && !confirm(`Switch to ${E.PRESETS[id].name}? The participant list is kept; check the event mapping afterwards.`)) { renderSetup(); renderEntry(); return; }
   const old = state; state = E.newState(id);
   if (keepP) { state.participants = old.participants.map(p => (delete p.groupOverride, delete p.distanceOverride, p));
     for (const p of state.participants) if (p.event && !state.eventMap[p.event]) state.eventMap[p.event] = E.matchEvent(state.race, p.event); }
@@ -1241,8 +1491,12 @@ $('#startBody').addEventListener('click', (ev) => {
   const b = ev.target.closest('[data-sgset]'); if (!b) return;
   const t = parseTimeOfDay($(`[data-sgt="${b.dataset.sgset}"]`).value); if (t == null) { alert('Enter the time like 08:00:00.'); return; }
   const sg = state.race.startGroups.find(s => s.id === b.dataset.sgset);
-  if (!confirm(`Set ${sg.label} to ${E.fmtClock(t)}?`)) return;
+  if (!notFuture(t) || !confirm(`Set ${sg.label} to ${E.fmtClock(t)}?`)) return;
   E.addEntry(state, { kind: 'start', group: sg.id }, t, { replaceStart: true, manual: true }); save(); recompute(); renderSetup();
+});
+$('#mastersChk').addEventListener('change', (ev) => {
+  for (const g of state.race.groups) if (g.kind !== 'team' && !g.ruckRule) g.awards.masters = ev.target.checked ? [40, 50, 60] : [];
+  save(); recompute(); renderSetup();
 });
 $('#advApply').addEventListener('click', () => {
   try { const r = JSON.parse($('#advJson').value);
@@ -1250,33 +1504,31 @@ $('#advApply').addEventListener('click', () => {
     state.race = r; save(); recompute(); $('#advMsg').textContent = 'Saved.'; $('#advMsg').className = 'small msg-ok'; renderEntry();
   } catch (e) { $('#advMsg').textContent = 'Not saved: ' + e.message; $('#advMsg').className = 'small msg-bad'; }
 });
-$('#bkPick').addEventListener('click', async () => {
-  try { bkHandle = await window.showSaveFilePicker({ suggestedName: `${slug()}_backup.json`, types: [{ description: 'Lap Timer backup', accept: { 'application/json': ['.json'] } }] });
-    await writeBackup(); } catch (e) { /* cancelled */ }
-});
+$('#bkPick').addEventListener('click', pickBackup);
 $('#bkDownload').addEventListener('click', () => download(`${slug()}_backup_${stamp()}.json`, JSON.stringify(state), 'application/json'));
 $('#bkRestore').addEventListener('change', async (ev) => {
   const f = ev.target.files[0]; if (!f) return;
   try { const s = JSON.parse(await f.text()); if (!s.race || !Array.isArray(s.entries)) throw 0;
     if (!confirm(`Restore "${s.race.name}" with ${s.entries.length} entries and ${s.participants.length} participants? This replaces what is in this browser.`)) return;
-    state = s; save(); recompute(); renderSetup(); renderEntry(); alert('Restored.');
+    state = E.upgrade(s); save(); recompute(); renderSetup(); renderEntry(); alert('Restored.');
   } catch (e) { alert('That file is not a Lap Timer backup.'); }
   ev.target.value = '';
 });
 $('#demoLoad').addEventListener('click', () => {
-  if (state.entries.length && !state.demo) { alert('Real entries exist. Start a new race first.'); return; }
-  state = E.demo(E.newState($('#presetSel').value || state.presetId)); save(); recompute(); renderSetup(); renderEntry();
+  if (state.entries.some(e => !e.void) && !state.demo) { alert('Real entries exist. Start a new race first.'); return; }
+  const real = state.demo ? state.saved : (state.participants.length ? state : null);   // set the real list aside
+  state = E.demo(E.newState($('#presetSel').value || state.presetId)); if (real) state.saved = real; save(); recompute(); renderSetup(); renderEntry();
 });
 function clearDemo(silent) {
   if (!state.demo) { if (!silent) alert('No practice data is loaded.'); return; }
-  state = E.newState(state.presetId); save(); recompute(); if (!silent) { renderSetup(); renderEntry(); }
+  state = state.saved || E.newState(state.presetId); save(); recompute(); if (!silent) { renderSetup(); renderEntry(); }
 }
 $('#demoClear').addEventListener('click', () => clearDemo(false));
 $('#newRace').addEventListener('click', () => {
   const ans = prompt('This clears all participants and entries after downloading a backup.\nType NEW to continue.');
   if (!ans || ans.trim().toUpperCase() !== 'NEW') return;
   download(`${slug()}_backup_${stamp()}.json`, JSON.stringify(state), 'application/json');
-  state = E.newState(state.presetId); bkHandle = null; $('#bkStatus').textContent = '';
+  state = E.newState(state.presetId); bkForget();
   save(); recompute(); renderSetup(); renderEntry();
 });
 
@@ -1293,14 +1545,13 @@ if (/^https?:$/.test(location.protocol)) {
 // ---------- Boot ----------
 state = load(); recompute(); tick(); renderBanners(); renderEntry(); $('#bibInput').focus();
 window.addEventListener('storage', (ev) => { if (ev.key === KEY) { state = load(); recompute(); showTab(current()); } });
-// Warn if the app is open in two tabs (both would write the same storage).
-let otherTab = false;
-try { const bc = new BroadcastChannel('laptimer');
-  bc.onmessage = (m) => { if (m.data === 'hello') bc.postMessage('here'); if (m.data === 'hello' || m.data === 'here') { otherTab = true; renderBanners(); } };
-  bc.postMessage('hello'); } catch (e) {}
-const _rb = renderBanners;
-renderBanners = function () { _rb(); if (otherTab) $('#banners').insertAdjacentHTML('afterbegin', '<div class="banner bad"><b>Lap Timer is open in another tab or window.</b> Close the others and use only one.</div>'); };
-renderBanners();
+// Warn while the app is open in two tabs (both would write the same storage). Tabs keep asking, so the warning clears once the other closes.
+try { const bc = new BroadcastChannel('laptimer'); let seen = 0;
+  const check = () => { const o = Date.now() - seen < 5000; if (o !== otherTab) { otherTab = o; renderBanners(); } };
+  bc.onmessage = (m) => { if (m.data === 'hello') bc.postMessage('here'); seen = m.data === 'bye' ? 0 : Date.now(); check(); };
+  window.addEventListener('pagehide', () => bc.postMessage('bye'));
+  setInterval(() => { bc.postMessage('hello'); check(); }, 2000); bc.postMessage('hello'); } catch (e) {}
+bkResume();
 window.__lapTimer = { get state() { return state; } };
 })();
 </script>
