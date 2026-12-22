@@ -325,8 +325,52 @@
     </div>
     <div class="card">
       <details>
-        <summary>Advanced race settings (for the person who set this up)</summary>
-        <p class="muted small">Laps per distance, loop length, time limits, cutoffs ("lap N must begin by HH:MM"), minimum lap time, whether a stopped runner can drop to a shorter distance (<code>dropDown</code>), award depth, age groups. Fixed-time lap rule: <code>startedBefore</code> counts a lap begun before the horn; <code>finishedBy</code> only counts laps finished by the horn.</p>
+        <summary>Advanced race settings (rules for a new or changed race)</summary>
+        <p class="muted small">These settings describe how the current race is scored. Most races only need the Time limits above. Change these to set up a new race or a rule change.</p>
+        <ul class="small">
+          <li>Edit the text, then press <b>Save settings</b>. If it says "Not saved", a quote, comma or bracket is out of place; nothing changes until it saves.</li>
+          <li>Keep the punctuation as it is: names and words in "double quotes"; numbers, <code>true</code>, <code>false</code> and <code>null</code> without; a comma between items but not after the last one.</li>
+          <li>Set a race up before importing participants and before race day. Renaming a distance afterwards disconnects runners already assigned to it.</li>
+          <li>Changes apply to this race in this browser. <b>Use this race</b> and <b>Start a new race</b> restore the built-in values. To change a built-in race for good, edit its entry under <code>PRESETS</code> in <code>index.html</code>; the names there are the same.</li>
+          <li>Try the result with <b>Load practice data</b>, and keep a backup file: restoring it brings these settings back too.</li>
+        </ul>
+        <details style="margin:8px 0"><summary class="small">What each setting means</summary>
+          <div class="scroll"><table class="small"><tbody>
+            <tr><th colspan="2">Race</th></tr>
+            <tr><td><code>name</code></td><td>Race name shown at the top and on the report.</td></tr>
+            <tr><td><code>rev</code></td><td>Internal version marker. Leave it alone.</td></tr>
+            <tr><th colspan="2">startGroups: one entry per start</th></tr>
+            <tr><td><code>id</code></td><td><code>MAIN</code> is required; every limit and deadline is measured from it. <code>EARLY</code> adds the early-start button and <b>Start this runner</b>. Delete the EARLY entry if the race has no early start.</td></tr>
+            <tr><td><code>label</code></td><td>Wording on the start button.</td></tr>
+            <tr><td><code>awardEligible</code></td><td><code>true</code> or <code>false</code>. Runners in a <code>false</code> group are placed in the results but get no awards.</td></tr>
+            <tr><td><code>startTime</code></td><td>Filled in by the Start button. Leave it alone; use Start times above to correct a start.</td></tr>
+            <tr><th colspan="2">groups: one entry per separately scored field (run, ruck, relay)</th></tr>
+            <tr><td><code>id</code></td><td>Short internal name, unique in the race. Don't change it after participants are imported.</td></tr>
+            <tr><td><code>name</code></td><td>Heading shown in Runners and on entry messages.</td></tr>
+            <tr><td><code>kind</code></td><td><code>"individual"</code>, or <code>"team"</code> for a relay, where everyone sharing a bib is one team.</td></tr>
+            <tr><td><code>mode</code></td><td><code>"distance"</code>: a set number of laps, fastest time wins. <code>"time"</code>: a set number of hours, most laps wins (ties go to the earlier last crossing).</td></tr>
+            <tr><td><code>lapMiles</code></td><td>Loop length in miles, used only for the Miles column. <code>null</code> hides that column.</td></tr>
+            <tr><td><code>distances</code></td><td>List of distances in this group. Each has <code>name</code> (shown in results), <code>laps</code> (laps to finish it; <code>0</code> in a timed race) and <code>aliases</code> (words that, when found in a registration event name, pick this distance at import).</td></tr>
+            <tr><td><code>timeLimitH</code></td><td>Distance races: hours allowed, counted from the main start. <code>null</code> for none. Also editable under Time limits.</td></tr>
+            <tr><td><code>cutoffs</code></td><td>Distance races: last-lap deadlines. Each has <code>lap</code> (the lap that must be started), <code>by</code> (time of day, <code>"14:10"</code>) and <code>distance</code> (must match a distance name exactly; leave it out to apply to all). Use <code>[]</code> for none.</td></tr>
+            <tr><td><code>durationH</code></td><td>Timed races: length in hours, counted from the main start.</td></tr>
+            <tr><td><code>lapRule</code></td><td>Timed races. <code>"finishedBy"</code>: only laps finished by the horn count. <code>"startedBefore"</code>: a lap begun before the horn also counts, whenever it is finished.</td></tr>
+            <tr><td><code>mileageAwardLaps</code></td><td>Timed races: runners with at least this many laps are listed for the mileage award. Leave out for none.</td></tr>
+            <tr><td><code>minLapMin</code></td><td>Fastest believable lap, in minutes. The same bib typed again sooner than this is marked "too soon" and not counted. Set it below the fastest runner's lap time.</td></tr>
+            <tr><td><code>dropDown</code></td><td><code>true</code>: a runner marked Stopped with enough laps for a shorter distance is listed in it. Left out or <code>false</code>: they are a DNF.</td></tr>
+            <tr><td><code>ruckRule</code></td><td><code>true</code> shows the Ruck OK tick box; runners with it unticked get no awards.</td></tr>
+            <tr><td><code>match</code></td><td>Words that, when found in a registration event name, put the entrant in this group (<code>["ruck"]</code>, <code>["relay"]</code>). One group must have <code>[]</code>; it takes everyone else.</td></tr>
+            <tr><th colspan="2">awards: inside each group</th></tr>
+            <tr><td><code>overallDepth</code></td><td>How many overall places are awarded for each gender. <code>0</code> for none.</td></tr>
+            <tr><td><code>genders</code></td><td>Award categories, from <code>"M"</code>, <code>"F"</code>, <code>"X"</code> (non-binary).</td></tr>
+            <tr><td><code>teamDepth</code></td><td>Relay groups: how many teams are awarded.</td></tr>
+            <tr><td><code>ageGroups</code></td><td><code>enabled</code>: show age groups and age-group places. <code>width</code>: years per group. <code>minAge</code> and <code>maxAge</code>: with 20 and 70, the groups are 19 &amp; under, 20-29 … 60-69, 70+.</td></tr>
+            <tr><td><code>agDepth</code></td><td>Places awarded in each age group, after removing overall winners. <code>0</code> shows age groups without awarding them.</td></tr>
+            <tr><td><code>masters</code></td><td>Extra single awards by minimum age, e.g. <code>[40, 50, 60]</code>. <code>[]</code> for none. Same as the tick box under Race.</td></tr>
+            <tr><td><code>lastFinisher</code></td><td>Award for the last eligible finisher: <code>{ "distance": "50K", "label": "…" }</code>, or <code>null</code>.</td></tr>
+            <tr><td><code>earlyEligible<br>overCutoffEligible<br>dropDownEligible</code></td><td><code>true</code> lets early starters, runners over a limit or deadline, or runners who dropped to a shorter distance win awards. Normally <code>false</code>.</td></tr>
+          </tbody></table></div>
+        </details>
         <textarea id="advJson" rows="18"></textarea>
         <div class="row" style="margin-top:8px"><button id="advApply">Save settings</button><span id="advMsg" class="small"></span></div>
       </details>
